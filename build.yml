@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Works whether the project is at the repository root or inside a BlastMind/ folder
+      # (dragging the folder into the GitHub web uploader creates that extra level).
+      - name: Normalise project root
+        run: |
+          if [ ! -d app ] && [ -d BlastMind/app ]; then
+            shopt -s dotglob
+            mv BlastMind/* .
+            rmdir BlastMind
+          fi
+          ls -la
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform and build tools
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Unit tests (do not block the APK)
+        continue-on-error: true
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: blastmind-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
